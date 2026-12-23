@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>饥荒昵称生成器</title>
+<style>
+  :root {
+    --bg: #1a1614;
+    --panel: #2b241d;
+    --ink: #e8dcc0;
+    --muted: #a99a7c;
+    --accent: #c8503c;
+    --accent-hover: #e06048;
+    --line: #6b5b45;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    justify-content: center;
+    padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    font-family: "Georgia", "Songti SC", "STSong", "SimSun", serif;
+    color: var(--ink);
+    background:
+      radial-gradient(circle at 20% 15%, #3a3026 0%, transparent 45%),
+      radial-gradient(circle at 85% 85%, #2a211b 0%, transparent 50%),
+      var(--bg);
+  }
+  .card {
+    width: min(560px, 100%);
+    margin: auto; /* 内容超出一屏时保持顶部可滚动，不裁切 */
+    background: var(--panel);
+    border: 2px solid var(--line);
+    border-radius: 6px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.55), inset 0 0 60px rgba(0,0,0,.35);
+    padding: clamp(20px, 5vw, 30px) clamp(16px, 5vw, 28px);
+    position: relative;
+  }
+  .card::before, .card::after {
+    content: "";
+    position: absolute;
+    width: 14px; height: 14px;
+    border: 2px solid var(--line);
+  }
+  .card::before { top: 8px; left: 8px; border-right: 0; border-bottom: 0; }
+  .card::after { bottom: 8px; right: 8px; border-left: 0; border-top: 0; }
+  h1 {
+    margin: 0 0 4px;
+    font-size: clamp(22px, 6vw, 30px);
+    letter-spacing: 4px;
+    text-align: center;
+    color: var(--ink);
+    text-shadow: 2px 2px 0 #000;
+  }
+  .subtitle {
+    margin: 0 0 24px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+  .display {
+    min-height: 92px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: #201b16;
+    border: 1px dashed var(--line);
+    border-radius: 4px;
+    padding: 14px;
+    text-align: center;
+  }
+  .display .label { font-size: 12px; color: var(--muted); letter-spacing: 2px; }
+  .display .name {
+    font-size: clamp(22px, 7vw, 30px);
+    font-weight: bold;
+    color: var(--accent);
+    text-shadow: 1px 1px 0 #000;
+    word-break: break-all;
+    line-height: 1.3;
+  }
+  .display .name.loading { color: var(--muted); font-size: clamp(16px, 4vw, 20px); }
+  .display .name.error { color: #e0a060; font-size: clamp(14px, 3.6vw, 18px); line-height: 1.5; }
+  .display .name.shake { animation: pop .35s ease; }
+  button:disabled { opacity: .6; cursor: wait; }
+  @keyframes pop {
+    0% { transform: scale(.8) rotate(-2deg); opacity: 0; }
+    60% { transform: scale(1.06) rotate(1deg); opacity: 1; }
+    100% { transform: scale(1); }
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .actions .primary,
+  .actions .wide { grid-column: 1 / -1; }
+  button {
+    flex: 1;
+    min-height: 48px; /* 移动端触控热区 */
+    cursor: pointer;
+    font-family: inherit;
+    font-size: clamp(14px, 4vw, 16px);
+    letter-spacing: 2px;
+    padding: 12px 8px;
+    border-radius: 4px;
+    border: 2px solid var(--line);
+    background: #3a3127;
+    color: var(--ink);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform .08s, background .15s;
+  }
+  button:hover { background: #473b2e; }
+  button:active { transform: translateY(2px); }
+  button.primary {
+    background: var(--accent);
+    border-color: #8e3527;
+    color: #fff5e0;
+    font-weight: bold;
+  }
+  button.primary:hover { background: var(--accent-hover); }
+  .history { margin-top: 24px; }
+  .history h2 {
+    font-size: 14px;
+    color: var(--muted);
+    font-weight: normal;
+    letter-spacing: 2px;
+    margin: 0 0 10px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 6px;
+  }
+  .history ul { list-style: none; margin: 0; padding: 0; }
+  .history li {
+    padding: 6px 10px;
+    margin-bottom: 5px;
+    background: #241e18;
+    border-left: 3px solid var(--line);
+    font-size: clamp(13px, 3.5vw, 15px);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    word-break: break-word;
+  }
+  .history li:first-child { border-left-color: var(--accent); color: #f3c8b8; }
+  .history li span.copy-one {
+    flex-shrink: 0;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 2px 7px;
+  }
+  .history li span.copy-one:hover { color: var(--ink); border-color: var(--accent); }
+  .empty { color: var(--muted); font-size: 13px; font-style: italic; }
+  .hint { margin-top: 14px; text-align: center; font-size: 12px; color: #7d6f58; line-height: 1.6; }
+
+  /* ===== 响应式：手机端 ===== */
+  @media (max-width: 480px) {
+    h1 { letter-spacing: 2px; }
+    .subtitle { margin-bottom: 18px; font-size: 13px; }
+    .display { min-height: 84px; padding: 12px 10px; }
+    .actions { gap: 8px; }
+    .history { margin-top: 20px; }
+  }
+  @media (max-width: 340px) {
+    .card::before, .card::after { display: none; }
+    h1 { letter-spacing: 1px; }
+  }
+
+  /* ===== 分享图片弹层 ===== */
+  .modal {
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, .78);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+  }
+  .modal[hidden] { display: none; }
+  .modal-box {
+    width: min(420px, 100%);
+    max-height: 92vh;
+    overflow: auto;
+    background: var(--panel);
+    border: 2px solid var(--line);
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
+  }
+  .modal-title { margin: 0 0 10px; font-size: 16px; color: var(--ink); }
+  .modal-box img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    /* 长按可呼出保存菜单 */
+    -webkit-touch-callout: default;
+  }
+  .modal-tip { margin: 10px 0 14px; font-size: 12px; color: var(--muted); }
+  .modal-actions { display: flex; gap: 10px; }
+  .modal-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 46px;
+    padding: 0 10px;
+    font: inherit;
+    font-size: 15px;
+    letter-spacing: 1px;
+    color: var(--ink);
+    text-decoration: none;
+    background: #3a3127;
+    border: 2px solid var(--line);
+    border-radius: 4px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .modal-btn:hover { background: #473b2e; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>饥荒昵称生成器</h1>
+  <p class="subtitle">「 活下去，先得有个像样的名字。 」</p>
+
+  <div class="display">
+    <div class="label">— 你的新昵称 —</div>
+    <div class="name" id="name">点击按钮开始求生</div>
+  </div>
+
+  <div class="actions">
+    <button class="primary" id="generate">🎲 生成昵称</button>
+    <button id="copy">📋 复制</button>
+    <button id="share">🔗 分享</button>
+    <button class="wide" id="save">🖼️ 保存图片</button>
+  </div>
+
+  <div class="history">
+    <h2>recently 生存档案</h2>
+    <ul id="historyList"></ul>
+  </div>
+  <p class="hint">昵称由后端随机生成 · 记录按用户保存 48 小时 · 支持分享与保存图片</p>
+</div>
+
+<!-- 分享图片弹层 -->
+<div class="modal" id="imgModal" hidden>
+  <div class="modal-box">
+    <p class="modal-title">长按图片保存到相册</p>
+    <img id="shareImg" alt="饥荒昵称分享图片">
+    <p class="modal-tip">手机长按图片保存 · 电脑点下方按钮下载</p>
+    <div class="modal-actions">
+      <a class="modal-btn" id="downloadLink" download="饥荒昵称.png">下载图片</a>
+      <button class="modal-btn" id="closeModal" type="button">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ===== 用户 ID：存 localStorage，跨域/iframe 场景也能稳定带上 =====
+  const UUID_KEY = 'ds_uuid';
+  const UUID_TTL = 30 * 24 * 60 * 60; // cookie 30 天，后端记录仍按 48 小时清理
+  const API_BASE = 'https://1300710306-bq0he53nui.ap-shanghai.tencentscf.com';
+
+  function getCookie(name) {
+    const found = document.cookie.split('; ').find(c => c.startsWith(name + '='));
+    return found ? decodeURIComponent(found.slice(name.length + 1)) : '';
+  }
+  function setCookie(name, value, maxAge) {
+    document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+  }
+  function makeUUID() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0;
+      return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+  }
+  function getUserId() {
+    try {
+      let id = localStorage.getItem(UUID_KEY);
+      if (!id) {
+        id = makeUUID();
+        localStorage.setItem(UUID_KEY, id);
+        setCookie(UUID_KEY, id, UUID_TTL); // 同源场景兼容
+      }
+      return id;
+    } catch (e) {
+      // localStorage 不可用（如隐私模式）时退化为 cookie
+      let id = getCookie(UUID_KEY);
+      if (!id) { id = makeUUID(); setCookie(UUID_KEY, id, UUID_TTL); }
+      return id;
+    }
+  }
+  const userId = getUserId();
+
+  // ===== 逻辑 =====
+  const nameEl = document.getElementById('name');
+  const historyList = document.getElementById('historyList');
+  const generateBtn = document.getElementById('generate');
+  const copyBtn = document.getElementById('copy');
+  const shareBtn = document.getElementById('share');
+  const saveBtn = document.getElementById('save');
+  const imgModal = document.getElementById('imgModal');
+  const shareImg = document.getElementById('shareImg');
+  const downloadLink = document.getElementById('downloadLink');
+  const closeModal = document.getElementById('closeModal');
+  let history = [];
+  let current = '';
+  let busy = false;
+
+  function showState(text, cls) {
+    nameEl.className = 'name' + (cls ? ' ' + cls : '');
+    nameEl.textContent = text;
+  }
+
+  async function api(path, options) {
+    const opts = Object.assign({ credentials: 'include' }, options || {});
+    opts.headers = Object.assign({ 'X-User-Id': userId }, opts.headers || {});
+    const res = await fetch(API_BASE + path, opts);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+
+  async function generate() {
+    if (busy) return;
+    busy = true;
+    generateBtn.disabled = true;
+    showState('正在向营地求签…', 'loading');
+    try {
+      const data = await api('/api/generate', { method: 'POST' });
+      current = data.nickname || '';
+      history = Array.isArray(data.history) ? data.history : [];
+      showState(current);
+      nameEl.classList.remove('shake');
+      void nameEl.offsetWidth; // 触发重排以重启动画
+      nameEl.classList.add('shake');
+      renderHistory();
+    } catch (e) {
+      showState('后端连接失败', 'error');
+    } finally {
+      busy = false;
+      generateBtn.disabled = false;
+    }
+  }
+
+  async function loadHistory() {
+    try {
+      const data = await api('/api/history');
+      history = Array.isArray(data.history) ? data.history : [];
+      renderHistory();
+    } catch (e) {
+      // 首屏拉取失败不打断页面，点击生成时再提示
+    }
+  }
+
+  function renderHistory() {
+    historyList.innerHTML = '';
+    if (!history.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = '还没有记录，先生成一个吧…';
+      historyList.appendChild(li);
+      return;
+    }
+    history.forEach((n, i) => {
+      const li = document.createElement('li');
+      const text = document.createElement('span');
+      text.textContent = (i === 0 ? '★ ' : '') + n;
+      const copyBtn = document.createElement('span');
+      copyBtn.className = 'copy-one';
+      copyBtn.textContent = '复制';
+      copyBtn.onclick = () => copyText(n, copyBtn);
+      li.appendChild(text);
+      li.appendChild(copyBtn);
+      historyList.appendChild(li);
+    });
+  }
+
+  function copyText(text, btn) {
+    const done = () => {
+      const old = btn ? btn.textContent : null;
+      if (btn) btn.textContent = '已复制';
+      setTimeout(() => { if (btn) btn.textContent = old; }, 1200);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done).catch(() => fallback(text, done));
+    } else {
+      fallback(text, done);
+    }
+  }
+
+  function fallback(text, done) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { alert('复制失败，请手动复制：' + text); }
+    document.body.removeChild(ta);
+  }
+
+  // ===== 分享（Web Share API）=====
+  function getShareUrl() {
+    if (/^https?:/i.test(location.href)) return location.href;
+    return API_BASE + '/';
+  }
+
+  async function sharePage() {
+    const url = getShareUrl();
+    const data = {
+      title: '饥荒昵称生成器',
+      text: current ? `我的饥荒昵称是「${current}」，你也来抽一个！` : '来抽一个属于你的饥荒昵称！',
+      url
+    };
+    if (navigator.share) {
+      try {
+        await navigator.share(data);
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return; // 用户取消
+      }
+    }
+    // 不支持分享时退化为复制链接
+    copyText(url, null);
+    alert('已复制页面链接，可粘贴分享给好友');
+  }
+
+  // ===== 保存图片（canvas 生成分享卡片）=====
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // 中文按字符换行
+  function wrapText(ctx, text, maxWidth) {
+    const lines = [];
+    let line = '';
+    for (const ch of text) {
+      const test = line + ch;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = ch;
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function buildShareCanvas() {
+    const W = 1080, H = 1440;
+    const FONT = '"Georgia","Songti SC","STSong","SimSun","PingFang SC","Microsoft YaHei",serif';
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // 背景
+    const bg = ctx.createRadialGradient(W * 0.25, H * 0.15, 80, W * 0.5, H * 0.55, W * 1.15);
+    bg.addColorStop(0, '#3a3026');
+    bg.addColorStop(0.5, '#241e18');
+    bg.addColorStop(1, '#1a1614');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 外框
+    ctx.strokeStyle = '#6b5b45';
+    ctx.lineWidth = 6;
+    roundRect(ctx, 56, 56, W - 112, H - 112, 26);
+    ctx.stroke();
+
+    // 内虚线框
+    ctx.save();
+    ctx.setLineDash([16, 12]);
+    ctx.strokeStyle = 'rgba(107,91,69,.65)';
+    ctx.lineWidth = 3;
+    roundRect(ctx, 88, 88, W - 176, H - 176, 18);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+
+    // 标题
+    ctx.fillStyle = '#e8dcc0';
+    ctx.font = 'bold 66px ' + FONT;
+    ctx.fillText('饥荒昵称生成器', W / 2, 236);
+
+    // 副标题
+    ctx.fillStyle = '#a99a7c';
+    ctx.font = '34px ' + FONT;
+    ctx.fillText('「 活下去，先得有个像样的名字。 」', W / 2, 306);
+
+    // 分隔线
+    ctx.strokeStyle = 'rgba(107,91,69,.8)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 160, 372);
+    ctx.lineTo(W / 2 + 160, 372);
+    ctx.stroke();
+
+    // 标签
+    ctx.fillStyle = '#a99a7c';
+    ctx.font = '30px ' + FONT;
+    ctx.fillText('— 我的饥荒昵称是 —', W / 2, 470);
+
+    // 昵称（自动换行 + 居中）
+    const name = current || '无名的幸存者';
+    ctx.font = 'bold 96px ' + FONT;
+    const lines = wrapText(ctx, name, W - 260);
+    const lineH = 124;
+    const totalH = (lines.length - 1) * lineH;
+    const baseY = 640 - totalH / 2;
+    ctx.fillStyle = '#c8503c';
+    ctx.shadowColor = 'rgba(0,0,0,.8)';
+    ctx.shadowOffsetY = 5;
+    lines.forEach((ln, i) => ctx.fillText(ln, W / 2, baseY + i * lineH));
+    ctx.shadowColor = 'transparent';
+    ctx.shadowOffsetY = 0;
+
+    // 底部装饰线
+    ctx.strokeStyle = 'rgba(107,91,69,.8)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 160, H - 320);
+    ctx.lineTo(W / 2 + 160, H - 320);
+    ctx.stroke();
+
+    // 页脚
+    ctx.fillStyle = '#c8b794';
+    ctx.font = '34px ' + FONT;
+    ctx.fillText('来抽一个属于你的饥荒昵称', W / 2, H - 236);
+
+    ctx.fillStyle = '#7d6f58';
+    ctx.font = '26px ' + FONT;
+    ctx.fillText('1300710306-bq0he53nui.ap-shanghai.tencentscf.com', W / 2, H - 176);
+
+    return canvas;
+  }
+
+  function openSaveModal() {
+    if (!current) { alert('请先生成一个昵称'); return; }
+    const dataUrl = buildShareCanvas().toDataURL('image/png');
+    shareImg.src = dataUrl;
+    downloadLink.href = dataUrl;
+    downloadLink.download = '饥荒昵称-' + current.replace(/[\\/:*?"<>|]/g, '') + '.png';
+    imgModal.hidden = false;
+  }
+
+  function closeSaveModal() {
+    imgModal.hidden = true;
+    shareImg.removeAttribute('src');
+  }
+
+  generateBtn.addEventListener('click', generate);
+  copyBtn.addEventListener('click', (e) => {
+    if (!current) { alert('请先生成一个昵称'); return; }
+    copyText(current, e.currentTarget);
+  });
+  shareBtn.addEventListener('click', sharePage);
+  saveBtn.addEventListener('click', openSaveModal);
+  closeModal.addEventListener('click', closeSaveModal);
+  imgModal.addEventListener('click', (e) => {
+    if (e.target === imgModal) closeSaveModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !imgModal.hidden) { closeSaveModal(); return; }
+    if (e.code === 'Space' && imgModal.hidden && e.target.tagName !== 'BUTTON' && !e.target.classList.contains('copy-one')) {
+      e.preventDefault();
+      generate();
+    }
+  });
+
+  loadHistory();
+</script>
+</body>
+</html>
